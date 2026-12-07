@@ -1,0 +1,14 @@
+/build/
+/out/
+/sdk-install/
+/.vs/
+CMakeFiles/
+CMakeCache.txt
+*.suo
+*.user
+*.obj
+*.pdb
+*.ilk
+*.exe
+*.lib
+*.exp
