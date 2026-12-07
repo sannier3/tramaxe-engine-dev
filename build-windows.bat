@@ -13,5 +13,6 @@ if errorlevel 1 exit /b 1
 echo.
 echo TronLab: "%BUILD%\Release\TronLab.exe"
 echo Minimal: "%BUILD%\Release\Minimal.exe"
-echo Installation SDK: cmake --install "%BUILD%" --config Release --prefix "%SOURCE%\sdk-install"
+echo RenderStress: "%BUILD%\Release\RenderStress.exe"
+echo Installation: cmake --install "%BUILD%" --config Release --prefix "%SOURCE%\sdk-install"
 endlocal

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 project(ThirdPartyTramaxe LANGUAGES CXX)
-find_package(Tramaxe 0.2 CONFIG REQUIRED)
+find_package(Tramaxe 0.3 CONFIG REQUIRED)
 if(NOT WIN32)
     message(FATAL_ERROR "The example uses the Direct3D 11 Windows backend")
 endif()

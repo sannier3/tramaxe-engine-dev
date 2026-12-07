@@ -1,10 +1,11 @@
 cmake_minimum_required(VERSION 3.21)
-project(Tramaxe VERSION 0.2.0 LANGUAGES CXX)
+project(Tramaxe VERSION 0.3.0 LANGUAGES CXX)
 
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 include(CTest)
 option(TRAMAXE_BUILD_SAMPLES "Build the sample applications" ON)
+option(TRAMAXE_D3D_DEBUG "Enable the Direct3D 11 debug layer (needs the Graphics Tools optional feature)" OFF)
 
 set(TRAMAXE_WINDOWS_DEFINITIONS UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
 set(TRAMAXE_EXPORTED_TARGETS)
@@ -65,6 +66,9 @@ if(WIN32)
         SOURCES engine/render/src/D3D11Renderer.cpp engine/render/src/Shaders.hpp
         DEPENDS tramaxe_scene
         SYSTEM_LIBS d3d11 dxgi d3dcompiler d2d1 dwrite)
+    if(TRAMAXE_D3D_DEBUG)
+        target_compile_definitions(tramaxe_render PRIVATE TRAMAXE_D3D_DEBUG)
+    endif()
     tramaxe_module(app WINDOWS
         SOURCES engine/app/src/Application.cpp
         DEPENDS tramaxe_platform tramaxe_render tramaxe_scene tramaxe_core)
@@ -100,7 +104,7 @@ endif()
 
 # ---- Samples ----------------------------------------------------------------------------
 if(WIN32 AND TRAMAXE_BUILD_SAMPLES)
-    foreach(sample TronLab Minimal)
+    foreach(sample TronLab Minimal RenderStress)
         add_executable(${sample} WIN32 samples/${sample}/main.cpp)
         target_compile_definitions(${sample} PRIVATE ${TRAMAXE_WINDOWS_DEFINITIONS})
         target_link_libraries(${sample} PRIVATE Tramaxe::Engine)

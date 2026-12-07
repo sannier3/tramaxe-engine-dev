@@ -227,7 +227,7 @@ private:
         speed<<std::fixed<<std::setprecision(1)<<L"FPS "<<fps
              <<L"   Vitesse "<<horizontalLength(player.state.velocity)<<L" m/s"
              <<L"  Contact "<<(player.state.grounded?L"sol":L"air");
-        renderOptions.hudLines={L"Tramaxe Engine 0.2 | Laboratoire Tron",xyz.str(),speed.str(),
+        renderOptions.hudLines={L"Tramaxe Engine 0.3 | Laboratoire Tron",xyz.str(),speed.str(),
             L"ZQSD/WASD deplacement | Souris vue | E capture",
             L"Espace saut | Maj sprint | B cube | N sphere | C vider",
             L"F2 jambes | F3 3e personne | F4 camera frontale | F5 VSync"};

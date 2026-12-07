@@ -2,6 +2,7 @@
 #include <stdexcept>
 #include <cmath>
 #include <iostream>
+#include <vector>
 
 using namespace tramaxe;
 static bool near(float a,float b,float tolerance=0.02f){return std::abs(a-b)<tolerance;}
@@ -63,6 +64,29 @@ int main() {
     world.addImpulse(aId,{0,4,0});
     CHECK(world.get(aId)->velocity.y>3.9f);
     CHECK(world.destroyBody(aId) && !world.get(aId));
+
+    // Dense storage: O(1) lookups stay valid after swap-and-pop removals.
+    {
+        Scene many;
+        std::vector<EntityId> ids;
+        for(int i=0;i<1000;++i){EntityDef d;d.transform.position={float(i),0,0};ids.push_back(many.create(d));}
+        for(int i=0;i<1000;i+=3) CHECK(many.destroy(ids[std::size_t(i)]));
+        CHECK(!many.destroy(ids[0]));
+        for(int i=0;i<1000;++i) {
+            const Entity* e=many.get(ids[std::size_t(i)]);
+            if(i%3==0) CHECK(e==nullptr);
+            else CHECK(e && e->id==ids[std::size_t(i)] && near(e->definition.transform.position.x,float(i)));
+        }
+        CHECK(many.size()==666);
+        many.clear();
+        CHECK(many.size()==0 && !many.get(ids[1]));
+        CHECK(many.create({})>ids.back()); // ids are never reused
+
+        PhysicsWorld bodiesWorld;
+        const BodyId b1=bodiesWorld.createBody({}),b2=bodiesWorld.createBody({}),b3=bodiesWorld.createBody({});
+        CHECK(bodiesWorld.destroyBody(b1) && !bodiesWorld.get(b1));
+        CHECK(bodiesWorld.get(b2) && bodiesWorld.get(b2)->id==b2 && bodiesWorld.get(b3)->id==b3);
+    }
 
     std::cout << "Tramaxe Engine core tests OK\n";
 }

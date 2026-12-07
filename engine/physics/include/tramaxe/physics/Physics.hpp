@@ -1,5 +1,6 @@
 #pragma once
 
+#include <tramaxe/core/DenseIndex.hpp>
 #include <tramaxe/core/Math.hpp>
 #include <tramaxe/core/Time.hpp> // FixedStepper (kept for source compatibility)
 #include <cstddef>
@@ -44,6 +45,8 @@ struct PhysicsStats {
     float maximumPenetration = 0.0f;
 };
 
+// Bodies are stored densely; createBody/destroyBody/get are O(1).
+// Pointers returned by get() are invalidated by createBody() and destroyBody().
 class PhysicsWorld {
 public:
     BodyId createBody(const BodyDef& definition);
@@ -63,6 +66,7 @@ public:
 
 private:
     std::vector<RigidBody> bodies_;
+    DenseIndex index_;
     BodyId nextId_ = 1;
     Vec3 gravity_{0.0f,-9.81f,0.0f};
     bool groundEnabled_ = true;

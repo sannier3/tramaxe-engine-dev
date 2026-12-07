@@ -95,26 +95,32 @@ BodyId PhysicsWorld::createBody(const BodyDef& definition) {
     body.definition.linearDamping=std::max(0.0f,definition.linearDamping);
     body.position=definition.position;
     body.inverseMass=definition.mass>0.0f ? 1.0f/definition.mass : 0.0f;
+    index_.set(body.id,bodies_.size());
     bodies_.push_back(body);
     return body.id;
 }
 bool PhysicsWorld::destroyBody(BodyId id) {
-    const auto it=std::find_if(bodies_.begin(),bodies_.end(),[id](const RigidBody& b){return b.id==id;});
-    if(it==bodies_.end()) return false;
-    bodies_.erase(it);
+    const auto position=index_.find(id);
+    if(position==DenseIndex::npos) return false;
+    if(position+1!=bodies_.size()) {
+        bodies_[position]=bodies_.back();
+        index_.set(bodies_[position].id,position);
+    }
+    bodies_.pop_back();
+    index_.erase(id);
     return true;
 }
 RigidBody* PhysicsWorld::get(BodyId id) {
-    const auto it=std::find_if(bodies_.begin(),bodies_.end(),[id](const RigidBody& b){return b.id==id;});
-    return it==bodies_.end()?nullptr:&*it;
+    const auto position=index_.find(id);
+    return position==DenseIndex::npos?nullptr:&bodies_[position];
 }
 const RigidBody* PhysicsWorld::get(BodyId id) const {
-    const auto it=std::find_if(bodies_.begin(),bodies_.end(),[id](const RigidBody& b){return b.id==id;});
-    return it==bodies_.end()?nullptr:&*it;
+    const auto position=index_.find(id);
+    return position==DenseIndex::npos?nullptr:&bodies_[position];
 }
 void PhysicsWorld::addForce(BodyId id, Vec3 force) { if(auto* body=get(id))body->accumulatedForce+=force; }
 void PhysicsWorld::addImpulse(BodyId id, Vec3 impulse) { if(auto* body=get(id))body->velocity+=impulse*body->inverseMass; }
-void PhysicsWorld::clear() { bodies_.clear(); stats_={}; }
+void PhysicsWorld::clear() { bodies_.clear(); index_.clear(); stats_={}; }
 void PhysicsWorld::setSolverIterations(int iterations){ iterations_=std::clamp(iterations,1,32); }
 
 void PhysicsWorld::step(float dt) {
