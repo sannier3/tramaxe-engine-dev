@@ -1,140 +1,135 @@
-# Tramaxe Engine 0.1.0
+# Tramaxe Engine 0.2
 
-**SDK 3D C++20 avec moteur physique expérimental, rendu Direct3D 11 et environnement Tron procédural.**
+**Moteur 3D C++20 léger et natif Windows : physique, rendu Direct3D 11, boucle d'application, et à terme VR, interface 2D/3D et éditeur.**
 
-Projet complet avec sources, aucun asset externe, aucune dépendance tierce à télécharger. Visual Studio 2022 (Desktop development with C++) et Windows 10/11 SDK requis pour le backend graphique.
+Objectifs : peu de ressources, aucune dépendance tierce (seulement les bibliothèques système de Windows), une technique de rendu adaptée à chaque forme, et des modules indépendants pour n'embarquer que ce qu'on utilise.
 
-## Livrable
+Prérequis : Visual Studio 2022 (« Développement Desktop en C++ »), Windows 10/11 SDK, CMake 3.21+.
 
-- Bibliothèque `Tramaxe::Core` : mathématiques, scènes, corps physiques, contrôleur joueur, pas fixe. **Portable** Windows/Linux.
-- Bibliothèque `Tramaxe::D3D11` : fenêtre Win32, clavier/souris, rendu 3D de boîtes/sphères, grille procédurale lumineuse, caméra principale et caméra secondaire, HUD Direct2D. **Windows uniquement**.
-- Cible `Tramaxe::SDK` : dépendance unique pour une application Windows qui utilise les deux bibliothèques.
-- Exemple `MinimalSDK` : quelques dizaines de lignes pour créer une scène, simuler un cube et l'afficher.
-- Exemple `TronLab` : personnage procédural, mouvements, sauts, deux caméras, objets physiques à créer, coordonnées X/Y/Z.
-- Exemple `ExternalConsumer` : un projet **externe** utilisant `find_package(Tramaxe CONFIG REQUIRED)`.
-- Tests C++ pour mathématiques et physique; test de compilation HLSL sous Windows.
-
-## Compilation et utilisation immédiate (Windows)
-
-1. Décompresser le dossier `tramaxe-engine-dev`.
-2. Ouvrir PowerShell dans ce dossier.
-3. Lancer `./build-windows.bat`.
-4. Lancer `./build/Release/TronLab.exe` ou `./build/Release/MinimalSDK.exe`.
-
-En commandes PowerShell :
+## Démarrage rapide
 
 ```powershell
-cd C:\Users\JBSAN\source\repos\tramaxe-engine-dev
 .\build-windows.bat
 .\build\Release\TronLab.exe
 ```
 
-Le script configure, compile et exécute les tests. Si Visual Studio se trouve à une autre version, adapter le générateur CMake dans `build-windows.bat`.
+Le script configure, compile et lance les tests.
 
-## Contrôles de TronLab
-
-| Touche | Action |
-|---|---|
-| `ZQSD` ou `WASD` | Se déplacer |
-| Souris / clic gauche | Regarder / capturer la souris |
-| `E` | Capturer ou libérer la souris |
-| `Espace` | Sauter |
-| `Maj` | Sprinter |
-| `B` | Lancer un cube physique |
-| `N` | Lancer une sphère physique |
-| `C` | Supprimer les cubes et sphères |
-| `F1` | Afficher/masquer le HUD |
-| `F2` | Masquer les jambes en vue subjective |
-| `F3` | Première/troisième personne |
-| `F4` | Afficher/masquer la caméra frontale |
-| `F5` | Activer/désactiver la VSync |
-| `R` | Réinitialiser le joueur |
-| `Échap` | Libérer la souris ou fermer |
-
-## Installer comme SDK et l'importer dans un autre projet
-
-```powershell
-cmake -S . -B build -G "Visual Studio 17 2022" -A x64
-cmake --build build --config Release
-cmake --install build --config Release --prefix "C:\TramaxeSDK"
-```
-
-Puis dans le **CMakeLists.txt d'un autre projet** :
-
-```cmake
-cmake_minimum_required(VERSION 3.21)
-project(My3DApp LANGUAGES CXX)
-find_package(Tramaxe 0.1 CONFIG REQUIRED)
-add_executable(My3DApp WIN32 main.cpp)
-target_link_libraries(My3DApp PRIVATE Tramaxe::SDK)
-```
-
-Configurer avec `-DCMAKE_PREFIX_PATH="C:\TramaxeSDK"` ou avec `-DTramaxe_DIR="C:\TramaxeSDK\lib\cmake\Tramaxe"`.
-
-Autre possibilité pour un projet parent, sans installer :
-
-```cmake
-add_subdirectory(external/tramaxe-engine-dev)
-target_link_libraries(My3DApp PRIVATE Tramaxe::SDK)
-```
-
-### Exemple d'utilisation de l'API physique
+## Écrire une application
 
 ```cpp
 #include <tramaxe/Tramaxe.hpp>
+#include <windows.h>
 
-tramaxe::PhysicsWorld world;
-tramaxe::BodyDef ball;
-ball.shape = tramaxe::ColliderShape::Sphere;
-ball.radius = 0.4f;
-ball.mass = 2.0f;
-ball.position = {0.0f, 4.0f, 0.0f};
+class MonJeu : public tramaxe::Application {
+    tramaxe::PhysicsWorld physics;
 
-const auto id = world.createBody(ball);
-tramaxe::FixedStepper clock(1.0 / 120.0);
-clock.tick(1.0 / 60.0, [&](float step) { world.step(step); });
-const tramaxe::Vec3 p = world.get(id)->position;
+    void onStart() override {
+        scene().create({});                 // un cube
+        mainCamera.eye = {0, 2, -5};
+    }
+    void onFixedUpdate(float dt) override { physics.step(dt); }   // pas fixe, 120 Hz par défaut
+    void onUpdate(float dt) override {                            // une fois par image
+        if(window().keyPressed(VK_ESCAPE)) quit();
+    }
+};
+
+int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
+    MonJeu jeu;
+    return tramaxe::runGuarded(jeu);
+}
 ```
 
-`Vec3` exprime les positions en **mètres**, les masses en **kg**, les forces en **newtons** et les durées en **secondes**. L'axe `Y` est vertical.
+`Application` possède la fenêtre, le rendu, la scène principale et la boucle :
 
-## Structure du projet
+| Point d'entrée | Appel |
+|---|---|
+| `onStart()` | une fois, fenêtre et GPU prêts |
+| `onFixedUpdate(dt)` | 0..N fois par image, `dt` exactement égal au pas fixe |
+| `onUpdate(dt)` | une fois par image, `dt` variable |
+| `onRender()` | par défaut : `scene()` avec `mainCamera`, `insetCamera`, `renderOptions` |
+| `onResize(w, h)`, `onShutdown()` | redimensionnement, fermeture |
+
+Deux modes de boucle via `AppConfig::mode` :
+
+- **`LoopMode::Continuous`** (jeux, simulations) : mise à jour et rendu à chaque image.
+- **`LoopMode::OnDemand`** (outils, logiciels simples) : le programme dort jusqu'à un événement ou `requestRedraw()`. Mesuré à **~0,3 % d'un cœur** au repos.
+
+Les entrées souris passent par **Raw Input** : les mouvements ne dépendent ni de l'accélération Windows ni du nombre d'images par seconde. La capture de la souris au clic est optionnelle (`WindowConfig::captureMouseOnClick`).
+
+## Modules
+
+| Cible CMake | Contenu | Plateforme |
+|---|---|---|
+| `Tramaxe::Core` | maths (`Vec3`, `Quat`, `Transform`), temps (`FixedStepper`) | portable |
+| `Tramaxe::Scene` | entités, matériaux, caméras | portable |
+| `Tramaxe::Physics` | corps rigides, contacts, contrôleur de personnage | portable |
+| `Tramaxe::Platform` | fenêtre Win32, clavier, souris Raw Input | Windows |
+| `Tramaxe::Render` | Direct3D 11, grille procédurale, caméra incrustée, HUD | Windows |
+| `Tramaxe::App` | `Application`, boucle, modes, statistiques d'image | Windows |
+| `Tramaxe::Engine` | tout ce qui est disponible + `<tramaxe/Tramaxe.hpp>` | — |
+
+Un outil de simulation ou de benchmark sans fenêtre peut se limiter à `Tramaxe::Physics`, qui compile aussi sous Linux.
+
+## Utiliser le moteur depuis un autre projet
+
+```powershell
+cmake --install .\build --config Release --prefix "C:\Tramaxe"
+```
+
+```cmake
+find_package(Tramaxe 0.2 CONFIG REQUIRED)
+add_executable(MonJeu WIN32 main.cpp)
+target_link_libraries(MonJeu PRIVATE Tramaxe::Engine)
+```
+
+Configurer avec `-DCMAKE_PREFIX_PATH="C:\Tramaxe"`, ou utiliser `add_subdirectory(tramaxe-engine-dev)` sans installation. Voir `samples/ExternalConsumer`.
+
+## Exemples
+
+| Exemple | Ce qu'il montre |
+|---|---|
+| `samples/Minimal` | la plus petite application : un cube qui tombe |
+| `samples/TronLab` | personnage, saut, sprint, 1re/3e personne, objets physiques, caméra incrustée |
+| `samples/ExternalConsumer` | projet externe via `find_package`, en mode `OnDemand` |
+
+Contrôles de TronLab : `ZQSD`/`WASD` déplacement, souris pour la vue (clic ou `E` pour la capturer), `Espace` saut, `Maj` sprint, `B` cube, `N` sphère, `C` vider, `F1` HUD, `F2` jambes, `F3` 1re/3e personne, `F4` caméra frontale, `F5` VSync, `R` réinitialiser, `Échap` libérer la souris puis quitter.
+
+## Structure
 
 ```text
-tramaxe-engine-dev/
-  include/tramaxe/       En-têtes publics de l'API
-  src/core/              Physique et scène
-  src/platform/          Fenêtre et entrées Windows
-  src/graphics/          Rendu D3D11 et HLSL
-  examples/Minimal/      Démonstration minimale
-  examples/TronLab/      Démonstration complète
-  examples/ExternalConsumer/  Projet externe find_package
-  tests/                 Tests unitaires + compilation HLSL
-  cmake/                 Configuration exportée du package
-  CMakeLists.txt
-  build-windows.bat
-  LICENSE
+engine/
+  core/      include/tramaxe/core/       Math, Time
+  scene/     include/tramaxe/scene/      Scene, Camera
+  physics/   include/tramaxe/physics/    Physics
+  platform/  include/tramaxe/platform/   Window (Win32)
+  render/    include/tramaxe/render/     Renderer (D3D11), shaders HLSL
+  app/       include/tramaxe/app/        Application
+  include/tramaxe/Tramaxe.hpp            en-tête global
+samples/     Minimal, TronLab, ExternalConsumer
+tests/       tests C++ et compilation HLSL
 ```
 
-## Portée actuelle et limites techniques
+## État et limites
 
-Il s'agit d'un **SDK de démarrage fonctionnel**, pas d'un moteur de production équivalent à Unreal Engine.
+Compilation validée avec MSVC 2022 (x64, Release, zéro avertissement en `/W4`), tests C++ et HLSL réussis, exemples lancés sous Windows 11. Le noyau portable compile aussi sous Linux.
 
-- La physique inclut gravité, impulsions linéaires, frottement, restitution, collisions sphère-sphère, boîte-boîte **alignée sur les axes**, sphère-boîte et sol horizontal. Elle utilise un solveur simple en `O(n²)`; adaptée à des dizaines d'objets, **pas** à des milliers de contacts complexes.
-- Les boîtes physiques ne tournent **pas**. Les rotations utilisées par le rendu n'affectent pas leur volume de collision. Pas encore de tenseur d'inertie, de contact manifold, de CCD, de véhicules ou de ragdoll.
-- Le contrôleur joueur gère gravité, marche et saut sur un **plan horizontal**. Il ne résout pas encore les collisions du personnage avec les boîtes de la scène; le rayon de capsule est réservé pour cette extension.
-- Le corps du mannequin est **animé**, pas articulé par un simulateur de corps rigides.
-- Le backend supporte Windows + Direct3D 11. Vulkan, Direct3D 12, Linux graphique et **OpenXR / VR** ne sont **pas** encore intégrés.
-- Le rendu repose sur des formes procédurales, avec éclairage simple, émission colorée et grille Tron. Pas de PBR, d'ombres temps réel, de textures importées, d'ECS, de chargement GLTF ou de terrain.
-- Compilation validée avec Visual Studio 2022 (MSVC, x64, Release, zéro avertissement en /W4) : tests C++ et HLSL réussis, TronLab et MinimalSDK démarrent sur Windows 11. Le Core reste compilable sous Linux.
+- **Physique** : sphères et boîtes alignées sur les axes, impulsions linéaires, solveur en O(n²), adapté à quelques dizaines d'objets. Pas encore de rotation des collisions, de manifolds de contact ni de broadphase.
+- **Rendu** : boîtes et sphères, éclairage simple, grille procédurale. Pas encore d'instancing, d'ombres, de sRGB ni de PBR. Le HUD utilise Direct2D et sera remplacé par une interface rendue par le moteur, compatible VR.
+- **Pas encore** : audio, VR/OpenXR, interface 2D/3D, sérialisation, éditeur.
 
-## Évolutions structurantes recommandées
+## Feuille de route
 
-1. AABB dynamic broadphase, orientation des boîtes / contacts multi-points, pas fixe et contact persistence.
-2. Interactions et couches de collision du joueur, raycasting et sérialisation des scènes.
-3. Backend abstrait RHI, outils GPU et rendu PBR.
-4. Runtime OpenXR avec deux vues, motion controllers et simulation adaptée à 90 Hz.
-5. Audio, éditeur et gestion du contenu.
+| Étape | Contenu |
+|---|---|
+| **M1** ✔ | Modules, `Application`, modes Continuous/OnDemand, Raw Input |
+| M2 Rendu | swap chain moderne, sRGB/HDR, lumières et ombres, instancing, imposteurs |
+| M3 UI | rendu 2D, polices, widgets, panneaux 3D, profileur intégré |
+| M4 Physique | contacts convexes, manifolds, sommeil, raycast, collisions du personnage |
+| M5 Audio | XAudio2, son spatialisé |
+| M6 VR | OpenXR sur D3D11, deux yeux, contrôleurs, UI pointée |
+| M7 Éditeur | sérialisation de scènes, éditeur construit avec le moteur |
+| M8 Mondes | terrain, végétation, eau |
 
 ## Licence
 

@@ -1,80 +1,118 @@
 cmake_minimum_required(VERSION 3.21)
-project(Tramaxe VERSION 0.1.0 LANGUAGES CXX)
+project(Tramaxe VERSION 0.2.0 LANGUAGES CXX)
 
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 include(CTest)
-option(TRAMAXE_BUILD_EXAMPLES "Build demo applications" ON)
+option(TRAMAXE_BUILD_SAMPLES "Build the sample applications" ON)
 
-add_library(tramaxe_core STATIC
-    src/core/Scene.cpp
-    src/core/Physics.cpp
-)
-add_library(Tramaxe::Core ALIAS tramaxe_core)
-set_target_properties(tramaxe_core PROPERTIES EXPORT_NAME Core)
-target_compile_features(tramaxe_core PUBLIC cxx_std_20)
-if(MSVC)
-    target_compile_options(tramaxe_core PRIVATE /W4 /EHsc /permissive-)
-endif()
-target_include_directories(tramaxe_core PUBLIC
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
+set(TRAMAXE_WINDOWS_DEFINITIONS UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+set(TRAMAXE_EXPORTED_TARGETS)
 
-if(WIN32)
-    add_library(tramaxe_d3d11 STATIC
-        src/platform/WindowWin32.cpp
-        src/graphics/D3D11Renderer.cpp
-    )
-    add_library(Tramaxe::D3D11 ALIAS tramaxe_d3d11)
-    set_target_properties(tramaxe_d3d11 PROPERTIES EXPORT_NAME D3D11)
-    target_compile_features(tramaxe_d3d11 PUBLIC cxx_std_20)
-    target_include_directories(tramaxe_d3d11 PUBLIC
-        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
-    target_compile_definitions(tramaxe_d3d11 PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
-    target_link_libraries(tramaxe_d3d11 PUBLIC tramaxe_core d3d11 d3dcompiler dxgi d2d1 dwrite)
-    if(MSVC)
-        target_compile_options(tramaxe_d3d11 PRIVATE /W4 /EHsc /permissive-)
+# tramaxe_module(<name> [SOURCES ...] [DEPENDS ...] [SYSTEM_LIBS ...] [WINDOWS])
+# Creates target tramaxe_<name>, alias Tramaxe::<Name>, public headers in engine/<name>/include.
+# A module without sources is header-only (INTERFACE).
+function(tramaxe_module name)
+    cmake_parse_arguments(M "WINDOWS" "" "SOURCES;DEPENDS;SYSTEM_LIBS" ${ARGN})
+    set(target tramaxe_${name})
+    string(SUBSTRING ${name} 0 1 first)
+    string(SUBSTRING ${name} 1 -1 rest)
+    string(TOUPPER ${first} first)
+    set(exportName ${first}${rest})
+    set(includeDir ${CMAKE_CURRENT_SOURCE_DIR}/engine/${name}/include)
+
+    if(M_SOURCES)
+        add_library(${target} STATIC ${M_SOURCES})
+        set(scope PUBLIC)
+        if(MSVC)
+            target_compile_options(${target} PRIVATE /W4 /permissive-)
+        else()
+            target_compile_options(${target} PRIVATE -Wall -Wextra)
+        endif()
+        if(M_WINDOWS)
+            target_compile_definitions(${target} PRIVATE ${TRAMAXE_WINDOWS_DEFINITIONS})
+        endif()
+    else()
+        add_library(${target} INTERFACE)
+        set(scope INTERFACE)
     endif()
-endif()
+    add_library(Tramaxe::${exportName} ALIAS ${target})
+    set_target_properties(${target} PROPERTIES EXPORT_NAME ${exportName})
+    target_compile_features(${target} ${scope} cxx_std_20)
+    target_include_directories(${target} ${scope}
+        $<BUILD_INTERFACE:${includeDir}>
+        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
+    target_link_libraries(${target} ${scope} ${M_DEPENDS} ${M_SYSTEM_LIBS})
+    install(DIRECTORY ${includeDir}/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+    set(TRAMAXE_EXPORTED_TARGETS ${TRAMAXE_EXPORTED_TARGETS} ${target} PARENT_SCOPE)
+endfunction()
 
-add_library(tramaxe_sdk INTERFACE)
-add_library(Tramaxe::SDK ALIAS tramaxe_sdk)
-set_target_properties(tramaxe_sdk PROPERTIES EXPORT_NAME SDK)
-target_link_libraries(tramaxe_sdk INTERFACE tramaxe_core)
+# ---- Portable modules (Windows and Linux) -------------------------------------------
+tramaxe_module(core)
+tramaxe_module(scene
+    SOURCES engine/scene/src/Scene.cpp
+    DEPENDS tramaxe_core)
+tramaxe_module(physics
+    SOURCES engine/physics/src/Physics.cpp
+    DEPENDS tramaxe_core)
+
+# ---- Windows modules -----------------------------------------------------------------
 if(WIN32)
-    target_link_libraries(tramaxe_sdk INTERFACE tramaxe_d3d11)
+    tramaxe_module(platform WINDOWS
+        SOURCES engine/platform/src/WindowWin32.cpp
+        DEPENDS tramaxe_core)
+    tramaxe_module(render WINDOWS
+        SOURCES engine/render/src/D3D11Renderer.cpp engine/render/src/Shaders.hpp
+        DEPENDS tramaxe_scene
+        SYSTEM_LIBS d3d11 dxgi d3dcompiler d2d1 dwrite)
+    tramaxe_module(app WINDOWS
+        SOURCES engine/app/src/Application.cpp
+        DEPENDS tramaxe_platform tramaxe_render tramaxe_scene tramaxe_core)
 endif()
 
+# ---- Tramaxe::Engine: everything available on this platform + <tramaxe/Tramaxe.hpp> ---
+add_library(tramaxe_engine INTERFACE)
+add_library(Tramaxe::Engine ALIAS tramaxe_engine)
+set_target_properties(tramaxe_engine PROPERTIES EXPORT_NAME Engine)
+target_include_directories(tramaxe_engine INTERFACE
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/engine/include>
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
+target_link_libraries(tramaxe_engine INTERFACE tramaxe_core tramaxe_scene tramaxe_physics)
+if(WIN32)
+    target_link_libraries(tramaxe_engine INTERFACE tramaxe_platform tramaxe_render tramaxe_app)
+endif()
+install(DIRECTORY engine/include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+list(APPEND TRAMAXE_EXPORTED_TARGETS tramaxe_engine)
+
+# ---- Tests ------------------------------------------------------------------------------
 if(BUILD_TESTING)
     add_executable(tramaxe_core_tests tests/core_tests.cpp)
-    target_link_libraries(tramaxe_core_tests PRIVATE Tramaxe::Core)
+    target_link_libraries(tramaxe_core_tests PRIVATE Tramaxe::Engine)
     add_test(NAME tramaxe_core_tests COMMAND tramaxe_core_tests)
     if(WIN32)
         add_executable(tramaxe_shader_tests tests/shader_tests.cpp)
         target_link_libraries(tramaxe_shader_tests PRIVATE d3dcompiler)
         target_compile_features(tramaxe_shader_tests PRIVATE cxx_std_20)
-        target_include_directories(tramaxe_shader_tests PRIVATE src/graphics)
+        target_include_directories(tramaxe_shader_tests PRIVATE engine/render/src)
         add_test(NAME tramaxe_shader_tests COMMAND tramaxe_shader_tests)
     endif()
 endif()
 
-if(WIN32 AND TRAMAXE_BUILD_EXAMPLES)
-    add_executable(TronLab WIN32 examples/TronLab/main.cpp)
-    target_compile_definitions(TronLab PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
-    target_link_libraries(TronLab PRIVATE Tramaxe::SDK)
-    add_executable(MinimalSDK WIN32 examples/Minimal/main.cpp)
-    target_compile_definitions(MinimalSDK PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
-    target_link_libraries(MinimalSDK PRIVATE Tramaxe::SDK)
+# ---- Samples ----------------------------------------------------------------------------
+if(WIN32 AND TRAMAXE_BUILD_SAMPLES)
+    foreach(sample TronLab Minimal)
+        add_executable(${sample} WIN32 samples/${sample}/main.cpp)
+        target_compile_definitions(${sample} PRIVATE ${TRAMAXE_WINDOWS_DEFINITIONS})
+        target_link_libraries(${sample} PRIVATE Tramaxe::Engine)
+        if(MSVC)
+            target_compile_options(${sample} PRIVATE /W4 /permissive-)
+        endif()
+    endforeach()
 endif()
 
-install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
-install(TARGETS tramaxe_core tramaxe_sdk
+# ---- Install / find_package(Tramaxe) ----------------------------------------------------
+install(TARGETS ${TRAMAXE_EXPORTED_TARGETS}
     EXPORT TramaxeTargets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
-if(WIN32)
-    install(TARGETS tramaxe_d3d11
-        EXPORT TramaxeTargets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
-endif()
 install(EXPORT TramaxeTargets FILE TramaxeTargets.cmake
     NAMESPACE Tramaxe:: DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/Tramaxe)
 configure_package_config_file(cmake/TramaxeConfig.cmake.in

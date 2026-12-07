@@ -10,7 +10,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Configure portable core
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DTRAMAXE_BUILD_EXAMPLES=OFF -DBUILD_TESTING=ON
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DTRAMAXE_BUILD_SAMPLES=OFF -DBUILD_TESTING=ON
       - name: Build
         run: cmake --build build --parallel
       - name: Test
@@ -20,10 +20,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Configure Win64
-        run: cmake -S . -B build -A x64 -DTRAMAXE_BUILD_EXAMPLES=ON -DBUILD_TESTING=ON
+        run: cmake -S . -B build -A x64 -DTRAMAXE_BUILD_SAMPLES=ON -DBUILD_TESTING=ON
       - name: Build Release
         run: cmake --build build --config Release --parallel
       - name: Test including HLSL
         run: ctest --test-dir build -C Release --output-on-failure
-      - name: Install SDK
+      - name: Install engine
         run: cmake --install build --config Release --prefix sdk-install
+      - name: Build external consumer against the installed engine
+        run: |
+          cmake -S samples/ExternalConsumer -B build-consumer -A x64 -DCMAKE_PREFIX_PATH="${{ github.workspace }}/sdk-install"
+          cmake --build build-consumer --config Release
